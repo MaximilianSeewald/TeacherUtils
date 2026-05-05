@@ -1,9 +1,8 @@
 import { Component } from '@angular/core';
-import {HttpClient} from '@angular/common/http';
 import {NgIf} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {MatIcon} from '@angular/material/icon';
-import {environment} from '../../environments/environment';
+import {CalculatorService} from '@core/services/calculator.service';
 
 @Component({
   selector: 'app-calculator',
@@ -22,9 +21,8 @@ export class CalculatorComponent {
   fileName: string = '';
   message: string = '';
   file: File | null = null;
-  apiUrl = environment.apiUrl;
 
-  constructor(private http: HttpClient) {}
+  constructor(private calculatorService: CalculatorService) {}
 
   onFileSelected(event: any) {
     const file: File = event.target.files[0];
@@ -41,11 +39,7 @@ export class CalculatorComponent {
       return;
     }
     if(this.file != null) {
-      const formData = new FormData();
-      formData.append('file', this.file, this.fileName);
-      formData.append('points', this.points.toString())
-
-      this.http.post(`${this.apiUrl}/upload`, formData, { responseType: 'blob'}).subscribe(
+      this.calculatorService.calculateGrades(this.file, this.points).subscribe(
         (response) => {
           const blob = new Blob([response], { type: 'application/zip' });
           const link = document.createElement('a');
