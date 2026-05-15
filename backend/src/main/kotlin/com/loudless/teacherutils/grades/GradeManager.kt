@@ -15,12 +15,36 @@ class GradeManager {
     private val LOGGER = LoggerFactory.getLogger(GradeManager::class.java)
 
     fun initRouting(routing: Route) {
-        routing.uploadGrade()
+        routing.generateGradeHtml()
+        routing.generateGradeCsv()
     }
 
-    private fun Route.uploadGrade() {
-        post("/upload") {
-            LOGGER.info("Handling grade upload request")
+    private fun Route.generateGradeHtml() {
+        postGradeDocument(
+            path = "/generateHTML",
+            responseContentType = ContentType.Text.Html.withCharset(Charsets.UTF_8),
+            process = GradeService::readFileAndWriteToStream,
+            successLogMessage = "Processed grade upload and returned HTML",
+        )
+    }
+
+    private fun Route.generateGradeCsv() {
+        postGradeDocument(
+            path = "/generateCSV",
+            responseContentType = ContentType.Text.CSV.withCharset(Charsets.UTF_8),
+            process = GradeService::readFileAndWriteCsvToStream,
+            successLogMessage = "Processed grade upload and returned CSV",
+        )
+    }
+
+    private fun Route.postGradeDocument(
+        path: String,
+        responseContentType: ContentType,
+        process: (ByteArray, Float, Int, ByteArrayOutputStream) -> Unit,
+        successLogMessage: String,
+    ) {
+        post(path) {
+            LOGGER.info("Handling grade generation request for {}", path)
             if (!RateLimiter.check(call, "grade-upload")) return@post
 
             val multipartData = try {
@@ -82,7 +106,7 @@ class GradeManager {
 
             try {
                 val outputStream = ByteArrayOutputStream()
-                GradeService.readFileAndWriteToStream(
+                process(
                     content,
                     maxPoints,
                     BackendConfig.gradeUploadMaxRows,
@@ -90,12 +114,12 @@ class GradeManager {
                 )
                 call.respondBytes(
                     bytes = outputStream.toByteArray(),
-                    contentType = ContentType.Application.Zip,
+                    contentType = responseContentType,
                     status = HttpStatusCode.OK
                 )
-                LOGGER.info("Processed grade upload and returned ZIP")
+                LOGGER.info(successLogMessage)
             } catch (exception: GradeUploadValidationException) {
-                LOGGER.warn("Rejected grade upload because CSV content was invalid")
+                LOGGER.warn("Rejected grade upload because CSV content was invalid ${exception.message}")
                 call.respond(HttpStatusCode.BadRequest, mapOf("message" to exception.message))
             }
         }
@@ -122,7 +146,7 @@ class GradeManager {
     }
 
     private fun parsePoints(points: String?): Float? {
-        val parsed = points?.trim()?.toFloatOrNull() ?: return null
+        val parsed = points?.let { GradeService.parseDecimal(it) } ?: return null
         return parsed.takeIf {
             it.isFinite() && it > 0 && it <= BackendConfig.gradeUploadMaxPoints
         }

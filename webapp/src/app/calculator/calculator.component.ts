@@ -33,18 +33,32 @@ export class CalculatorComponent {
     }
   }
 
-  onUpload() {
+  onGenerateHTML() {
+    this.generateGrades('html');
+  }
+
+  onGenerateCSV() {
+    this.generateGrades('csv');
+  }
+
+  private generateGrades(format: 'html' | 'csv') {
     if (!this.fileName) {
       this.message = "Please select a file first!";
       return;
     }
     if(this.file != null) {
-      this.calculatorService.calculateGrades(this.file, this.points).subscribe(
+      const request = format === 'html'
+        ? this.calculatorService.generateHTML(this.file, this.points)
+        : this.calculatorService.generateCSV(this.file, this.points);
+
+      request.subscribe(
         (response) => {
-          const blob = new Blob([response], { type: 'application/zip' });
+          const contentType = format === 'html' ? 'text/html;charset=utf-8' : 'text/csv;charset=utf-8';
+          const extension = format === 'html' ? 'html' : 'csv';
+          const blob = new Blob([response], { type: contentType });
           const link = document.createElement('a');
           link.href = window.URL.createObjectURL(blob);
-          link.download = 'grades.zip';
+          link.download = `grades.${extension}`;
           link.click();
         },
         (error) => {
@@ -55,6 +69,5 @@ export class CalculatorComponent {
     }
 
   }
-
 }
 

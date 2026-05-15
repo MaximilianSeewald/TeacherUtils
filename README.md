@@ -2,12 +2,12 @@
 
 Standalone teacher utility project.
 
-This project contains the grade CSV upload utility extracted from `KtorFramework`. It is a normal IntelliJ Gradle project: open this folder directly and use Java 21 as the Gradle JVM.
+This project contains the grade CSV upload utility extracted from `KtorFramework`. It accepts CSV input and generates a styled HTML grade sheet. It is a normal IntelliJ Gradle project: open this folder directly and use Java 21 as the Gradle JVM.
 
 ## Layout
 
 ```text
-backend/   Small Kotlin/Ktor backend for health checks, static frontend hosting, and /api/upload
+backend/   Small Kotlin/Ktor backend for health checks, static frontend hosting, and /api/generateHTML plus /api/generateCSV
 webapp/    Angular grade calculator frontend
 deploy/    Generated package output from packageTeacherUtils
 ```
