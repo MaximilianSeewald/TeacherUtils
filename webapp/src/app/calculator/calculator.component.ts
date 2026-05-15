@@ -41,10 +41,10 @@ export class CalculatorComponent {
     if(this.file != null) {
       this.calculatorService.calculateGrades(this.file, this.points).subscribe(
         (response) => {
-          const blob = new Blob([response], { type: 'application/zip' });
+          const blob = new Blob([response], { type: 'text/html;charset=utf-8' });
           const link = document.createElement('a');
           link.href = window.URL.createObjectURL(blob);
-          link.download = 'grades.zip';
+          link.download = 'grades.html';
           link.click();
         },
         (error) => {

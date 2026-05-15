@@ -46,5 +46,10 @@ object AppConfigLoader {
         return System.getProperty(key) ?: System.getenv(key) ?: properties.getProperty(key)
     }
 
-    private fun defaultConfigPath(): Path = Path.of("config.properties")
+    private fun defaultConfigPath(): Path {
+        return listOf(
+            Path.of("config.properties"),
+            Path.of("..", "config.properties"),
+        ).firstOrNull { Files.exists(it) } ?: Path.of("config.properties")
+    }
 }

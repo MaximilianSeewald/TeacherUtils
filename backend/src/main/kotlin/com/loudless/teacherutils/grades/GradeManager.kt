@@ -90,12 +90,12 @@ class GradeManager {
                 )
                 call.respondBytes(
                     bytes = outputStream.toByteArray(),
-                    contentType = ContentType.Application.Zip,
+                    contentType = ContentType.Text.Html.withCharset(Charsets.UTF_8),
                     status = HttpStatusCode.OK
                 )
-                LOGGER.info("Processed grade upload and returned ZIP")
+                LOGGER.info("Processed grade upload and returned HTML")
             } catch (exception: GradeUploadValidationException) {
-                LOGGER.warn("Rejected grade upload because CSV content was invalid")
+                LOGGER.warn("Rejected grade upload because CSV content was invalid ${exception.message}")
                 call.respond(HttpStatusCode.BadRequest, mapOf("message" to exception.message))
             }
         }
@@ -122,7 +122,7 @@ class GradeManager {
     }
 
     private fun parsePoints(points: String?): Float? {
-        val parsed = points?.trim()?.toFloatOrNull() ?: return null
+        val parsed = points?.let { GradeService.parseDecimal(it) } ?: return null
         return parsed.takeIf {
             it.isFinite() && it > 0 && it <= BackendConfig.gradeUploadMaxPoints
         }

@@ -1,13 +1,10 @@
 ﻿package com.loudless.teacherutils.grades
 
 import com.github.doyaaaaaken.kotlincsv.dsl.csvReader
-import com.github.doyaaaaaken.kotlincsv.dsl.csvWriter
 import com.loudless.teacherutils.models.Student
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlin.math.ceil
 
 class GradeUploadValidationException(message: String) : IllegalArgumentException(message)
@@ -45,36 +42,15 @@ object GradeService {
             if (name.isEmpty()) {
                 throw GradeUploadValidationException("Row $rowNumber contains an empty student name")
             }
-            val score = row[1].trim().toFloatOrNull()
+            val score = parseDecimal(row[1])
             if (score == null || !score.isFinite() || score < 0) {
                 throw GradeUploadValidationException("Row $rowNumber contains an invalid score")
             }
             Student(name, score, calcPoints(maxPoints, score))
         }
 
-        val studentData = students.map { listOf(it.name, it.points, it.grade) }
-        val gradeCsv = ByteArrayOutputStream()
-        csvWriter().writeAll(studentData, gradeCsv)
-
-        val gradeToStudentCSV = ByteArrayOutputStream()
-        createSecondCSV(students, maxPoints, gradeToStudentCSV)
-
-        createZIP(outputStream, gradeCsv, gradeToStudentCSV)
+        createGradeOverviewHtml(students, maxPoints, outputStream)
         LOGGER.info("Processed grade CSV with {} rows", students.size)
-    }
-
-    private fun createZIP(outputStream: ByteArrayOutputStream, gradeCsv: ByteArrayOutputStream, gradeToStudentCSV: ByteArrayOutputStream) {
-        LOGGER.info("Creating grade ZIP response")
-        ZipOutputStream(outputStream).use { zipOut ->
-            zipOut.putNextEntry(ZipEntry("grades.csv"))
-            zipOut.write(gradeCsv.toByteArray())
-            zipOut.closeEntry()
-
-            zipOut.putNextEntry(ZipEntry("distribution.csv"))
-            zipOut.write(gradeToStudentCSV.toByteArray())
-            zipOut.closeEntry()
-        }
-        LOGGER.info("Created grade ZIP response")
     }
 
     private fun calcPoints(maxPoints: Float, points: Float): Int {
@@ -91,28 +67,99 @@ object GradeService {
         return 6
     }
 
-    private fun createSecondCSV(students: List<Student>, points: Float, byteArrayOutputStream: ByteArrayOutputStream) {
-        val floatMap: Map<Float, MutableList<String>> = generateSequence(0.0) { it + 0.5 }
-            .takeWhile { it <= points }
-            .associate { it.toFloat() to mutableListOf() }
-        students.forEach { floatMap[it.points]?.add(it.name) }
-
-        val csvData: List<List<String>> = floatMap.map { (points, names) ->
-            listOf(" $points") + names.map { it }
-        }
-
-        csvWriter().writeAll(csvData.reversed(), byteArrayOutputStream)
+    private fun createGradeOverviewHtml(students: List<Student>, maxPoints: Float, byteArrayOutputStream: ByteArrayOutputStream) {
+        val studentsByPoints = students.groupBy { it.points }
+        val html = GradeReportRenderer.render(
+            GradeReport(
+                pointRows = generatePointRows(maxPoints, studentsByPoints),
+                distribution = createGradeDistribution(students),
+                scaleRows = createGradeScale(maxPoints),
+            ),
+        )
+        byteArrayOutputStream.write(html.toByteArray(Charsets.UTF_8))
     }
+
+    private fun generatePointRows(maxPoints: Float, studentsByPoints: Map<Float, List<Student>>): List<PointRow> {
+        val lowestDisplayedPoints = (studentsByPoints.keys.minOrNull() ?: 0.0f) - 1.0f
+        val halfPointRows = generateSequence(0.0f) { it + 0.5f }
+            .takeWhile { it <= maxPoints }
+            .toSet()
+        val allPoints = (halfPointRows + studentsByPoints.keys + maxPoints)
+            .filter { it >= lowestDisplayedPoints && it >= 0 && it <= maxPoints }
+            .distinct()
+            .sortedDescending()
+
+        var previousGrade: Int? = null
+        return allPoints.map { points ->
+            val grade = calcPoints(maxPoints, points)
+            val gradeMarker = if (grade != previousGrade) grade.toString() else ""
+            previousGrade = grade
+            PointRow(
+                grade = grade,
+                gradeMarker = gradeMarker,
+                points = formatNumber(points),
+                students = studentsByPoints.getOrDefault(points, emptyList()).map { it.name },
+            )
+        }
+    }
+
+    private fun createGradeDistribution(students: List<Student>): GradeDistribution {
+        val counts = (1..6).map { grade -> students.count { it.grade == grade } }
+        val average = students.map { it.grade }.average()
+        return GradeDistribution(counts, formatNumber(average.toFloat()))
+    }
+
+    private fun createGradeScale(maxPoints: Float): List<GradeScaleRow> {
+        val ranges = createPointRanges(maxPoints)
+        val percentages = listOf("100 - 96", "95 - 81", "80 - 66", "65 - 50", "49 - 25", "24 - 0")
+        return (1..6).map { grade ->
+            GradeScaleRow(grade, ranges[grade - 1], percentages[grade - 1])
+        }
+    }
+
+    private fun createPointRanges(maxPoints: Float): List<String> {
+        val lowerBounds = listOf(ONE, TWO, THREE, FOUR, FIVE).map { percentage ->
+            ceil(maxPoints * percentage).toFloat()
+        }
+        val ranges = lowerBounds + 0f
+        val upperBounds = listOf(maxPoints) + lowerBounds.map { it - 1f }
+        return ranges.zip(upperBounds).map { (lower, upper) ->
+            "${formatNumber(upper)} - ${formatNumber(lower)}"
+        }
+    }
+
+    private fun formatNumber(number: Float): String {
+        val wholeNumber = number.toInt()
+        return if (number == wholeNumber.toFloat()) {
+            wholeNumber.toString()
+        } else {
+            number.toString().replace('.', ',')
+        }
+    }
+
+    fun parseDecimal(value: String): Float? = value.trim().replace(',', '.').toFloatOrNull()
 
     private fun csvReader() = csvReader() {
         delimiter = ';'
         charset = "UTF-8"
     }
 
-    private fun csvWriter() = csvWriter() {
-        delimiter = ';'
-        charset = "UTF-8"
-    }
-
 }
 
+data class PointRow(
+    val grade: Int,
+    val gradeMarker: String,
+    val points: String,
+    val students: List<String>,
+)
+
+data class GradeDistribution(
+    val counts: List<Int>,
+    val average: String,
+)
+
+data class GradeScaleRow(
+    val grade: Int,
+    val points: String,
+    val percentage: String,
+)
