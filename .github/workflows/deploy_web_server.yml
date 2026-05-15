@@ -89,9 +89,9 @@ jobs:
               tail -n 200 teacher-utils.log
               exit 1
             fi
-            upload_status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://$TEACHER_BACKEND_HOST:$TEACHER_BACKEND_PORT/api/upload")"
+            upload_status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://$TEACHER_BACKEND_HOST:$TEACHER_BACKEND_PORT/api/generateHTML")"
             if [ "$upload_status" != "400" ]; then
-              echo "Invalid /api/upload smoke returned $upload_status instead of 400"
+              echo "Invalid /api/generateHTML smoke returned $upload_status instead of 400"
               tail -n 200 teacher-utils.log
               exit 1
             fi
