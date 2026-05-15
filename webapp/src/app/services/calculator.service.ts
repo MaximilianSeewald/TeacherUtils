@@ -17,10 +17,17 @@ export class CalculatorService {
 
   constructor(private http: HttpClient) {}
 
-  calculateGrades(file: File, points: number): Observable<Blob> {
+  generateHTML(file: File, points: number): Observable<Blob> {
     const formData = new FormData();
     formData.append('file', file, file.name);
     formData.append('points', points.toString());
-    return this.http.post(`${this.apiUrl}/upload`, formData, { responseType: 'blob' });
+    return this.http.post(`${this.apiUrl}/generateHTML`, formData, { responseType: 'blob' });
+  }
+
+  generateCSV(file: File, points: number): Observable<Blob> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    formData.append('points', points.toString());
+    return this.http.post(`${this.apiUrl}/generateCSV`, formData, { responseType: 'blob' });
   }
 }

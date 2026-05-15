@@ -7,7 +7,7 @@ This project contains the grade CSV upload utility extracted from `KtorFramework
 ## Layout
 
 ```text
-backend/   Small Kotlin/Ktor backend for health checks, static frontend hosting, and /api/upload
+backend/   Small Kotlin/Ktor backend for health checks, static frontend hosting, and /api/generateHTML plus /api/generateCSV
 webapp/    Angular grade calculator frontend
 deploy/    Generated package output from packageTeacherUtils
 ```

@@ -44,12 +44,19 @@
       <span class="text-sm font-medium" style="color: #0071E3;">{{ fileName }}</span>
     </div>
 
-    <!-- Generate Button -->
-    <button (click)="onUpload()"
+    <!-- Generate Buttons -->
+    <div class="grid grid-cols-2 gap-3">
+      <button (click)="onGenerateHTML()"
             class="w-full py-3 rounded-full text-sm font-semibold apple-btn"
             style="background-color: #0071E3; color: #FFFFFF;">
-      Generate HTML
-    </button>
+        Generate HTML
+      </button>
+      <button (click)="onGenerateCSV()"
+              class="w-full py-3 rounded-full text-sm font-semibold apple-btn"
+              style="background-color: #1D1D1F; color: #FFFFFF;">
+        Generate CSV
+      </button>
+    </div>
 
     <p *ngIf="message" class="mt-4 text-sm text-center" style="color: #FF3B30;">{{ message }}</p>
   </div>

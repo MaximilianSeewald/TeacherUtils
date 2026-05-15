@@ -39,7 +39,7 @@ class ApplicationTest {
     fun `grade upload returns styled grade overview html for valid csv`() = testApplication {
         application { configureTeacherUtils() }
 
-        val response = client.uploadGrades("Alice;96\nBob;50\n", "100")
+        val response = client.generateGradeHtml("Alice;96\nBob;50\n", "100")
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
@@ -69,7 +69,7 @@ class ApplicationTest {
     fun `grade upload allows configured Angular development origin`() = testApplication {
         application { configureTeacherUtils() }
 
-        val response = client.uploadGrades("Alice;96\n", "100", origin = "http://localhost:4200")
+        val response = client.generateGradeHtml("Alice;96\n", "100", origin = "http://localhost:4200")
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("http://localhost:4200", response.headers[HttpHeaders.AccessControlAllowOrigin])
@@ -79,7 +79,7 @@ class ApplicationTest {
     fun `grade upload accepts comma and dot decimal numbers`() = testApplication {
         application { configureTeacherUtils() }
 
-        val response = client.uploadGrades("Alice;12,5\nBob;11.5\n", "12,5")
+        val response = client.generateGradeHtml("Alice;12,5\nBob;11.5\n", "12,5")
 
         assertEquals(HttpStatusCode.OK, response.status)
         val html = response.bodyAsText()
@@ -90,14 +90,45 @@ class ApplicationTest {
     }
 
     @Test
+    fun `grade csv returns pupils and grades in input order`() = testApplication {
+        application { configureTeacherUtils() }
+
+        val response = client.generateGradeCsv("Bob;50\nAlice;96\n\"Eve; Example\";20\n", "100")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/csv"))
+        assertEquals("Bob;4\nAlice;1\n\"Eve; Example\";6\n", response.bodyAsText())
+    }
+
+    @Test
+    fun `grade csv marks grade range top as plus and bottom as minus`() = testApplication {
+        application { configureTeacherUtils() }
+
+        val response = client.generateGradeCsv("One plus;100\nOne minus;95,5\nTwo plus;95\nTwo minus;80.5\n", "100")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("One plus;1+\nOne minus;1-\nTwo plus;2+\nTwo minus;2-\n", response.bodyAsText())
+    }
+
+    @Test
+    fun `grade csv marks 28 of 30 points as two plus`() = testApplication {
+        application { configureTeacherUtils() }
+
+        val response = client.generateGradeCsv("Hans;30\nMichi;28\nLea;28,5\nBea;23,5\nMaxi;30\n", "30")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("Hans;1+\nMichi;2+\nLea;1-\nBea;3\nMaxi;1+\n", response.bodyAsText())
+    }
+
+    @Test
     fun `grade upload rejects invalid public input with bad request`() = testApplication {
         application { configureTeacherUtils() }
 
-        assertEquals(HttpStatusCode.BadRequest, client.post("/api/upload").status)
-        assertEquals(HttpStatusCode.BadRequest, client.uploadGrades("Alice;96\n", "0").status)
-        assertEquals(HttpStatusCode.BadRequest, client.uploadGrades("Alice\n", "100").status)
-        assertEquals(HttpStatusCode.BadRequest, client.uploadGrades(";96\n", "100").status)
-        assertEquals(HttpStatusCode.BadRequest, client.uploadGrades("Alice;-1\n", "100").status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/generateHTML").status)
+        assertEquals(HttpStatusCode.BadRequest, client.generateGradeHtml("Alice;96\n", "0").status)
+        assertEquals(HttpStatusCode.BadRequest, client.generateGradeHtml("Alice\n", "100").status)
+        assertEquals(HttpStatusCode.BadRequest, client.generateGradeHtml(";96\n", "100").status)
+        assertEquals(HttpStatusCode.BadRequest, client.generateGradeHtml("Alice;-1\n", "100").status)
     }
 
     @Test
@@ -108,7 +139,7 @@ class ApplicationTest {
 
         application { configureTeacherUtils() }
 
-        assertEquals(HttpStatusCode.PayloadTooLarge, client.uploadGrades("Alice;96\n", "100").status)
+        assertEquals(HttpStatusCode.PayloadTooLarge, client.generateGradeHtml("Alice;96\n", "100").status)
     }
 
     @Test
@@ -120,16 +151,29 @@ class ApplicationTest {
 
         application { configureTeacherUtils() }
 
-        assertEquals(HttpStatusCode.BadRequest, client.uploadGrades("Alice;96\n", "0").status)
-        assertEquals(HttpStatusCode.BadRequest, client.uploadGrades("Alice;96\n", "0").status)
-        assertEquals(HttpStatusCode.TooManyRequests, client.uploadGrades("Alice;96\n", "0").status)
+        assertEquals(HttpStatusCode.BadRequest, client.generateGradeHtml("Alice;96\n", "0").status)
+        assertEquals(HttpStatusCode.BadRequest, client.generateGradeHtml("Alice;96\n", "0").status)
+        assertEquals(HttpStatusCode.TooManyRequests, client.generateGradeHtml("Alice;96\n", "0").status)
     }
 
-    private suspend fun io.ktor.client.HttpClient.uploadGrades(
+    private suspend fun io.ktor.client.HttpClient.generateGradeHtml(
         csv: String,
         points: String,
         origin: String? = null,
-    ) = post("/api/upload") {
+    ) = generateGrades("/api/generateHTML", csv, points, origin)
+
+    private suspend fun io.ktor.client.HttpClient.generateGradeCsv(
+        csv: String,
+        points: String,
+        origin: String? = null,
+    ) = generateGrades("/api/generateCSV", csv, points, origin)
+
+    private suspend fun io.ktor.client.HttpClient.generateGrades(
+        path: String,
+        csv: String,
+        points: String,
+        origin: String? = null,
+    ) = post(path) {
         origin?.let { header(HttpHeaders.Origin, it) }
         setBody(
             MultiPartFormDataContent(

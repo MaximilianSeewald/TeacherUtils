@@ -25,6 +25,27 @@ object GradeService {
         outputStream: ByteArrayOutputStream
     ) {
         LOGGER.info("Processing grade CSV upload")
+        val students = readStudents(array, maxPoints, maxRows)
+        createGradeOverviewHtml(students, maxPoints, outputStream)
+        LOGGER.info("Processed grade CSV with {} rows", students.size)
+    }
+
+    fun readFileAndWriteCsvToStream(
+        array: ByteArray,
+        maxPoints: Float,
+        maxRows: Int,
+        outputStream: ByteArrayOutputStream
+    ) {
+        LOGGER.info("Processing grade CSV upload for CSV output")
+        val students = readStudents(array, maxPoints, maxRows)
+        val csv = students.joinToString(separator = "\n", postfix = "\n") { student ->
+            "${escapeCsvField(student.name)};${student.gradeLabel}"
+        }
+        outputStream.write(csv.toByteArray(Charsets.UTF_8))
+        LOGGER.info("Processed grade CSV output with {} rows", students.size)
+    }
+
+    private fun readStudents(array: ByteArray, maxPoints: Float, maxRows: Int): List<Student> {
         val rows = csvReader().readAll(ByteArrayInputStream(array))
         if (rows.isEmpty()) {
             throw GradeUploadValidationException("CSV file is empty")
@@ -33,7 +54,7 @@ object GradeService {
             throw GradeUploadValidationException("CSV file contains more than $maxRows rows")
         }
 
-        val students = rows.mapIndexed { index, row ->
+        return rows.mapIndexed { index, row ->
             val rowNumber = index + 1
             if (row.size < 2) {
                 throw GradeUploadValidationException("Row $rowNumber must contain a name and score")
@@ -46,11 +67,9 @@ object GradeService {
             if (score == null || !score.isFinite() || score < 0) {
                 throw GradeUploadValidationException("Row $rowNumber contains an invalid score")
             }
-            Student(name, score, calcPoints(maxPoints, score))
+            val grade = calcPoints(maxPoints, score)
+            Student(name, score, grade, formatGradeLabel(maxPoints, score, grade))
         }
-
-        createGradeOverviewHtml(students, maxPoints, outputStream)
-        LOGGER.info("Processed grade CSV with {} rows", students.size)
     }
 
     private fun calcPoints(maxPoints: Float, points: Float): Int {
@@ -66,6 +85,43 @@ object GradeService {
         if (points >= fivePoints) { return 5 }
         return 6
     }
+
+    private fun formatGradeLabel(maxPoints: Float, points: Float, grade: Int): String {
+        val gradeRange = gradeRange(maxPoints, grade) ?: return grade.toString()
+        if (points.isSameScore(gradeRange.upper)) {
+            return "$grade+"
+        }
+
+        if (points.isSameScore(gradeRange.lower)) {
+            return "$grade-"
+        }
+
+        return grade.toString()
+    }
+
+    private fun gradeRange(maxPoints: Float, grade: Int): GradeRange? {
+        val lower = when (grade) {
+            1 -> gradeThreshold(maxPoints, ONE)
+            2 -> gradeThreshold(maxPoints, TWO)
+            3 -> gradeThreshold(maxPoints, THREE)
+            4 -> gradeThreshold(maxPoints, FOUR)
+            5 -> gradeThreshold(maxPoints, FIVE)
+            6 -> 0.0f
+            else -> return null
+        }
+        val upper = when (grade) {
+            1 -> maxPoints
+            2 -> gradeThreshold(maxPoints, ONE) - 0.5f
+            3 -> gradeThreshold(maxPoints, TWO) - 0.5f
+            4 -> gradeThreshold(maxPoints, THREE) - 0.5f
+            5 -> gradeThreshold(maxPoints, FOUR) - 0.5f
+            6 -> gradeThreshold(maxPoints, FIVE) - 0.5f
+            else -> return null
+        }
+        return GradeRange(lower, upper)
+    }
+
+    private fun gradeThreshold(maxPoints: Float, percentage: Double): Float = ceil(maxPoints * percentage).toFloat() - 0.5f
 
     private fun createGradeOverviewHtml(students: List<Student>, maxPoints: Float, byteArrayOutputStream: ByteArrayOutputStream) {
         val studentsByPoints = students.groupBy { it.points }
@@ -137,6 +193,8 @@ object GradeService {
         }
     }
 
+    private fun Float.isSameScore(other: Float): Boolean = kotlin.math.abs(this - other) < 0.0001f
+
     fun parseDecimal(value: String): Float? = value.trim().replace(',', '.').toFloatOrNull()
 
     private fun csvReader() = csvReader() {
@@ -144,6 +202,11 @@ object GradeService {
         charset = "UTF-8"
     }
 
+    private fun escapeCsvField(value: String): String {
+        val needsEscaping = value.any { it == ';' || it == '"' || it == '\r' || it == '\n' }
+        if (!needsEscaping) return value
+        return "\"${value.replace("\"", "\"\"")}\""
+    }
 }
 
 data class PointRow(
@@ -162,4 +225,9 @@ data class GradeScaleRow(
     val grade: Int,
     val points: String,
     val percentage: String,
+)
+
+private data class GradeRange(
+    val lower: Float,
+    val upper: Float,
 )
