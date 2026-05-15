@@ -1,7 +1,7 @@
-package com.loudless.grades
+﻿package com.loudless.teacherutils.grades
 
-import com.loudless.config.BackendConfig
-import com.loudless.shared.RateLimiter
+import com.loudless.teacherutils.config.BackendConfig
+import com.loudless.teacherutils.shared.RateLimiter
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.server.request.*
@@ -23,7 +23,13 @@ class GradeManager {
             LOGGER.info("Handling grade upload request")
             if (!RateLimiter.check(call, "grade-upload")) return@post
 
-            val multipartData = call.receiveMultipart()
+            val multipartData = try {
+                call.receiveMultipart()
+            } catch (exception: Exception) {
+                LOGGER.warn("Rejected grade upload because multipart input was invalid")
+                call.respond(HttpStatusCode.BadRequest, mapOf("message" to "Exactly one CSV file is required"))
+                return@post
+            }
             var byteArrayContent: ByteArray? = null
             var points: String? = null
             var filePartCount = 0
@@ -124,3 +130,5 @@ class GradeManager {
 }
 
 private class GradeUploadTooLargeException(message: String) : IllegalArgumentException(message)
+
+

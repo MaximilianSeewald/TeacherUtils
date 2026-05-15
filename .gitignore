@@ -1,0 +1,12 @@
+﻿.gradle/
+build/
+backend/build/
+deploy/
+webapp/.angular/
+webapp/coverage/
+webapp/dist/
+webapp/node_modules/
+*.log
+*.pid
+.idea/
+*.iml

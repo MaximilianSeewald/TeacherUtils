@@ -1,0 +1,146 @@
+﻿name: CI
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+env:
+  NODE_VERSION: 22.13.1
+  JAVA_VERSION: "21"
+
+jobs:
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b
+      - name: Test backend
+        run: ./gradlew backend:test --console=plain
+
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - name: Install dependencies
+        working-directory: webapp
+        run: npm ci
+      - name: Build frontend
+        working-directory: webapp
+        run: npm run build
+      - name: Audit frontend dependencies
+        working-directory: webapp
+        run: npm audit --audit-level=high
+
+  package:
+    name: Package TeacherUtils
+    runs-on: ubuntu-latest
+    needs:
+      - backend-tests
+      - frontend-build
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b
+      - name: Install frontend dependencies
+        working-directory: webapp
+        run: npm ci
+      - name: Package frontend and backend
+        run: ./gradlew packageTeacherUtils --console=plain
+      - name: Validate package
+        run: |
+          set -euo pipefail
+          test -f deploy/teacher-utils.jar
+          test -f deploy/app/browser/index.html
+          grep -q "TeacherUtils" deploy/app/browser/index.html
+      - name: Upload TeacherUtils package
+        uses: actions/upload-artifact@v4
+        with:
+          name: teacher-utils-package
+          path: deploy
+          if-no-files-found: error
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    needs:
+      - backend-tests
+      - dependency-review
+      - frontend-build
+      - package
+    if: always()
+    steps:
+      - name: Report required build status
+        run: |
+          set -euo pipefail
+          needs_json='${{ toJson(needs) }}'
+
+          if echo "$needs_json" | jq -e 'to_entries | any(.value.result != "success" and .value.result != "skipped")' >/dev/null; then
+            state=failure
+            description="One or more CI jobs failed"
+          else
+            state=success
+            description="All CI jobs completed successfully"
+          fi
+
+          gh api repos/"$GITHUB_REPOSITORY"/statuses/"$GITHUB_SHA" \
+            --field state="$state" \
+            --field context="build" \
+            --field description="$description" \
+            --field target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          if [ "$state" != "success" ]; then
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}

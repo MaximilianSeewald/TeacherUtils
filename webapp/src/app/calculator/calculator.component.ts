@@ -1,8 +1,8 @@
-import { Component } from '@angular/core';
+﻿import { Component } from '@angular/core';
 import {NgIf} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {MatIcon} from '@angular/material/icon';
-import {CalculatorService} from '@core/services/calculator.service';
+import { CalculatorService } from '../services/calculator.service';
 
 @Component({
   selector: 'app-calculator',
@@ -57,3 +57,4 @@ export class CalculatorComponent {
   }
 
 }
+

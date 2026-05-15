@@ -1,8 +1,8 @@
-package com.loudless.grades
+﻿package com.loudless.teacherutils.grades
 
 import com.github.doyaaaaaken.kotlincsv.dsl.csvReader
 import com.github.doyaaaaaken.kotlincsv.dsl.csvWriter
-import com.loudless.models.Student
+import com.loudless.teacherutils.models.Student
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -115,3 +115,4 @@ object GradeService {
     }
 
 }
+

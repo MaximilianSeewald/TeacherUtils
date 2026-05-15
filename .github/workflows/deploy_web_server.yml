@@ -1,0 +1,97 @@
+﻿name: Deploy TeacherUtils Web Server
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+    branches:
+      - master
+    types:
+      - completed
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  deploy-teacherutils-web-server:
+    name: Deploy TeacherUtils Web Server
+    runs-on: ubuntu-latest
+    if: github.event.workflow_run.conclusion == 'success'
+    steps:
+      - name: Download TeacherUtils package
+        uses: actions/download-artifact@v4
+        with:
+          name: teacher-utils-package
+          path: deploy
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Validate deploy package
+        run: |
+          set -euo pipefail
+          test -f deploy/teacher-utils.jar
+          test -f deploy/app/browser/index.html
+      - name: SFTP upload
+        uses: Dylan700/sftp-upload-action@50ed7273493353a60dace713957c36b02dd87bec
+        with:
+          server: ${{ vars.WEB_DEPLOY_HOST }}
+          username: ${{ secrets.WEB_DEPLOY_USERNAME }}
+          password: ${{ secrets.WEB_DEPLOY_PASSWORD }}
+          port: ${{ vars.WEB_DEPLOY_PORT }}
+          uploads: |
+            deploy/ => ${{ vars.TEACHER_DEPLOY_DIR }}
+      - name: Stop and start TeacherUtils backend
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
+        env:
+          TEACHER_DEPLOY_DIR: ${{ vars.TEACHER_DEPLOY_DIR }}
+          TEACHER_BACKEND_HOST: ${{ vars.TEACHER_BACKEND_HOST }}
+          TEACHER_BACKEND_PORT: ${{ vars.TEACHER_BACKEND_PORT }}
+        with:
+          host: ${{ vars.WEB_DEPLOY_HOST }}
+          username: ${{ secrets.WEB_DEPLOY_USERNAME }}
+          password: ${{ secrets.WEB_DEPLOY_PASSWORD }}
+          port: ${{ vars.WEB_DEPLOY_PORT }}
+          envs: TEACHER_DEPLOY_DIR,TEACHER_BACKEND_HOST,TEACHER_BACKEND_PORT
+          script: |
+            set -e
+            if [ -z "${TEACHER_DEPLOY_DIR:-}" ]; then
+              echo "TEACHER_DEPLOY_DIR repository variable is required"
+              exit 1
+            fi
+            if [ -z "${TEACHER_BACKEND_HOST:-}" ]; then
+              echo "TEACHER_BACKEND_HOST repository variable is required"
+              exit 1
+            fi
+            if [ -z "${TEACHER_BACKEND_PORT:-}" ]; then
+              echo "TEACHER_BACKEND_PORT repository variable is required"
+              exit 1
+            fi
+            cd "$TEACHER_DEPLOY_DIR"
+            if [ -f teacher-utils.pid ]; then
+              old_pid="$(cat teacher-utils.pid || true)"
+              if [ -n "$old_pid" ] && ps -p "$old_pid" -o args= | grep -q 'java -jar teacher-utils.jar'; then
+                kill "$old_pid" || true
+                sleep 2
+              fi
+              rm -f teacher-utils.pid
+            fi
+            chmod +x teacher-utils.jar
+            nohup env KTOR_HOST="$TEACHER_BACKEND_HOST" KTOR_PORT="$TEACHER_BACKEND_PORT" java -jar teacher-utils.jar > teacher-utils.log 2>&1 &
+            echo $! > teacher-utils.pid
+            sleep 5
+            if ! kill -0 "$(cat teacher-utils.pid)" 2>/dev/null; then
+              echo "TeacherUtils process exited during startup"
+              tail -n 200 teacher-utils.log
+              exit 1
+            fi
+            if ! curl -fsS "http://$TEACHER_BACKEND_HOST:$TEACHER_BACKEND_PORT/health/ready" >/dev/null; then
+              echo "TeacherUtils is running but not ready at /health/ready"
+              tail -n 200 teacher-utils.log
+              exit 1
+            fi
+            upload_status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://$TEACHER_BACKEND_HOST:$TEACHER_BACKEND_PORT/api/upload")"
+            if [ "$upload_status" != "400" ]; then
+              echo "Invalid /api/upload smoke returned $upload_status instead of 400"
+              tail -n 200 teacher-utils.log
+              exit 1
+            fi
