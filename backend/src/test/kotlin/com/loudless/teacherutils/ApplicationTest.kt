@@ -90,14 +90,14 @@ class ApplicationTest {
     }
 
     @Test
-    fun `grade csv returns pupils and grades in input order`() = testApplication {
+    fun `grade csv returns pupils grades and grade points in input order`() = testApplication {
         application { configureTeacherUtils() }
 
         val response = client.generateGradeCsv("Bob;50\nAlice;96\n\"Eve; Example\";20\n", "100")
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertTrue(response.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/csv"))
-        assertEquals("Bob;4\nAlice;1\n\"Eve; Example\";6\n", response.bodyAsText())
+        assertEquals("Bob;4;5\nAlice;1;14\n\"Eve; Example\";6;0\n", response.bodyAsText())
     }
 
     @Test
@@ -107,7 +107,7 @@ class ApplicationTest {
         val response = client.generateGradeCsv("One plus;100\nOne minus;95,5\nTwo plus;95\nTwo minus;80.5\n", "100")
 
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals("One plus;1+\nOne minus;1-\nTwo plus;2+\nTwo minus;2-\n", response.bodyAsText())
+        assertEquals("One plus;1+;15\nOne minus;1-;13\nTwo plus;2+;12\nTwo minus;2-;10\n", response.bodyAsText())
     }
 
     @Test
@@ -117,7 +117,17 @@ class ApplicationTest {
         val response = client.generateGradeCsv("Hans;30\nMichi;28\nLea;28,5\nBea;23,5\nMaxi;30\n", "30")
 
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals("Hans;1+\nMichi;2+\nLea;1-\nBea;3\nMaxi;1+\n", response.bodyAsText())
+        assertEquals("Hans;1+;15\nMichi;2+;12\nLea;1-;13\nBea;3;8\nMaxi;1+;15\n", response.bodyAsText())
+    }
+
+    @Test
+    fun `grade csv maps every six label to zero grade points`() = testApplication {
+        application { configureTeacherUtils() }
+
+        val response = client.generateGradeCsv("Six plus;24\nSix;12\nSix minus;0\n", "100")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("Six plus;6+;0\nSix;6;0\nSix minus;6-;0\n", response.bodyAsText())
     }
 
     @Test

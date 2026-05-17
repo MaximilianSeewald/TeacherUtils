@@ -200,7 +200,7 @@ object GradeReportRenderer {
         .point-row {
           display: grid;
           grid-template-columns: 50px 76px minmax(0, 1fr);
-          min-height: 40px;
+          min-height: 34px;
           border-bottom: 1px solid #edf0f5;
         }
 
@@ -232,9 +232,9 @@ object GradeReportRenderer {
           display: flex;
           align-items: center;
           flex-wrap: wrap;
-          gap: 8px;
+          gap: 6px;
           min-width: 0;
-          padding: 7px 10px;
+          padding: 5px 8px;
         }
 
         .student-list span:not(.empty-slot) {
@@ -242,7 +242,7 @@ object GradeReportRenderer {
           overflow-wrap: anywhere;
           border: 1px solid #dfe5ef;
           background: #fff;
-          padding: 4px 9px;
+          padding: 3px 8px;
           font-size: 13px;
           font-weight: 700;
         }
@@ -331,7 +331,7 @@ object GradeReportRenderer {
 
         th,
         td {
-          padding: 13px 14px;
+          padding: 10px 14px;
           border-bottom: 1px solid var(--line);
           text-align: left;
         }
