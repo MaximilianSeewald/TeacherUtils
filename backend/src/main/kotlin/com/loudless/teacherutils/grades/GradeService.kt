@@ -39,7 +39,7 @@ object GradeService {
         LOGGER.info("Processing grade CSV upload for CSV output")
         val students = readStudents(array, maxPoints, maxRows)
         val csv = students.joinToString(separator = "\n", postfix = "\n") { student ->
-            "${escapeCsvField(student.name)};${student.gradeLabel}"
+            "${escapeCsvField(student.name)};${student.gradeLabel};${student.gradePoints}"
         }
         outputStream.write(csv.toByteArray(Charsets.UTF_8))
         LOGGER.info("Processed grade CSV output with {} rows", students.size)
@@ -68,7 +68,19 @@ object GradeService {
                 throw GradeUploadValidationException("Row $rowNumber contains an invalid score")
             }
             val grade = calcPoints(maxPoints, score)
-            Student(name, score, grade, formatGradeLabel(maxPoints, score, grade))
+            val gradeLabel = formatGradeLabel(maxPoints, score, grade)
+            Student(name, score, grade, gradeLabel, calcGradePoints(grade, gradeLabel))
+        }
+    }
+
+    private fun calcGradePoints(grade: Int, gradeLabel: String): Int {
+        if (grade == 6) return 0
+
+        val plusPoints = (6 - grade) * 3
+        return when {
+            gradeLabel.endsWith("+") -> plusPoints
+            gradeLabel.endsWith("-") -> plusPoints - 2
+            else -> plusPoints - 1
         }
     }
 
